@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>MOSAIC-Guard 관제 시스템 v2.1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    <style>
+        body { font-family: 'Pretendard', sans-serif; background-color: #000905; color: #D8E8DB; }
+        .panel-bg { background-color: #0C1712; border: 1px solid #1A2620; }
+        .hover-bg { background-color: #13201A; }
+        @keyframes pulse-danger {
+            0% { box-shadow: 0 0 0 0 rgba(219, 0, 36, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(219, 0, 36, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(219, 0, 36, 0); }
+        }
+        .danger-glow { animation: pulse-danger 2s infinite; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <header class="h-14 panel-bg px-6 flex items-center justify-between border-b">
+        <div class="flex items-center space-x-6">
+            <span class="text-xl font-extrabold tracking-wider text-[#8BBB94]">MOSAIC-Guard</span>
+            
+            <div class="flex space-x-2 bg-[#000905] p-1 rounded border border-[#1A2620]">
+                <button onclick="switchTab('status')" id="tab-btn-status" class="px-4 py-1.5 text-xs font-bold rounded transition bg-[#004225] text-white border border-[#8BBB94]/30">
+                    📊 실시간 판정 상태
+                </button>
+                <button onclick="switchTab('network')" id="tab-btn-network" class="px-4 py-1.5 text-xs font-bold rounded transition text-[#8BBB94] hover:bg-[#13201A]">
+                    🌐 네트워크 노드 맵
+                </button>
+            </div>
+        </div>
+        
+        <div class="flex items-center space-x-3 text-xs">
+            <span class="bg-[#1A4D7A] text-white px-2 py-0.5 rounded-sm font-bold tracking-widest">SANDBOX MODE</span>
+            <div class="flex items-center space-x-1.5 text-[#8BBB94]">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 block"></span>
+                <span>● 시스템 연결됨</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 flex overflow-hidden">
+        
+        <section class="w-1/5 panel-bg flex flex-col border-r">
+            <div class="p-4 border-b border-[#1A2620]">
+                <h2 class="text-xs font-bold text-[#8BBB94] tracking-wide">시연용 가상 프리셋 문서</h2>
+                <p class="text-[10px] text-gray-500 mt-0.5">* 차례대로 클릭하며 모자이크 집적 차단을 검증합니다.</p>
+            </div>
+            <div class="p-4 space-y-3 flex-1 overflow-y-auto">
+                <button onclick="submitPreset(1)" id="btn-preset-1" class="w-full text-left p-3 rounded panel-bg hover-bg border border-[#8BBB94]/30 transition group">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-xs font-mono text-[#8BBB94]">DOC-001 (인사과)</span>
+                        <span class="text-[10px] bg-gray-800 text-gray-400 px-1.5 py-0.5 rounded" id="badge-1">대기 중</span>
+                    </div>
+                    <div class="text-xs font-bold text-white group-hover:text-[#A9D4B4] truncate">신임 장병 부대 배치 계획</div>
+                </button>
+
+                <button onclick="submitPreset(2)" id="btn-preset-2" class="w-full text-left p-3 rounded panel-bg hover-bg border border-[#1A2620] transition group opacity-50" disabled>
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-xs font-mono text-[#8BBB94]">DOC-002 (군수과)</span>
+                        <span class="text-[10px] bg-gray-800 text-gray-400 px-1.5 py-0.5 rounded" id="badge-2">대기 중</span>
+                    </div>
+                    <div class="text-xs font-bold text-white group-hover:text-[#A9D4B4] truncate">정기 부대 물품 신청 (음성)</div>
+                </button>
+
+                <button onclick="submitPreset(3)" id="btn-preset-3" class="w-full text-left p-3 rounded panel-bg hover-bg border border-[#1A2620] transition group opacity-50" disabled>
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-xs font-mono text-[#8BBB94]">DOC-003 (작전군수과)</span>
+                        <span class="text-[10px] bg-gray-800 text-gray-400 px-1.5 py-0.5 rounded" id="badge-3">대기 중</span>
+                    </div>
+                    <div class="text-xs font-bold text-white group-hover:text-[#A9D4B4] truncate">전방 지원 장비 보급 수송 계획</div>
+                </button>
+            </div>
+            <div class="p-3 border-t border-[#1A2620] text-center">
+                <span class="text-[10px] text-gray-500 tracking-wider">● 가상 데이터 기반 시연 모드</span>
+            </div>
+        </section>
+
+        <section class="flex-1 flex overflow-hidden relative">
+            
+            <div id="page-status" class="w-full h-full flex p-6 space-x-6 overflow-y-auto">
+                <div class="flex-1 flex flex-col space-y-4">
+                    <div id="status-gate-badge" class="py-6 text-center rounded-lg text-lg font-bold bg-[#1A2620] text-gray-400 border border-[#1A2620]">
+                        왼쪽 패널에서 문서를 상신해 주십시오
+                    </div>
+                    <div class="panel-bg p-5 rounded-lg space-y-4 flex-1">
+                        <div>
+                            <span class="text-xs text-gray-400 font-bold block mb-1">발동 규칙 코드</span>
+                            <div id="res-rule-id" class="p-3 rounded bg-[#000905] font-mono text-gray-500 border border-[#1A2620]">NONE</div>
+                        </div>
+                        <div>
+                            <span class="text-xs text-gray-400 font-bold block mb-1">상세 판정 및 근거 법령 보고서</span>
+                            <div id="res-basis" class="p-4 rounded bg-[#000905] text-sm leading-relaxed border border-[#1A2620] min-h-[150px] text-gray-500">-</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="w-80 flex flex-col space-y-4">
+                    <div class="panel-bg p-4 rounded-lg space-y-3">
+                        <span class="text-xs text-[#8BBB94] font-bold block border-b border-[#1A2620] pb-1">절차 이행 우회 경로</span>
+                        <div id="exit-a" class="text-[11px] text-gray-500 bg-[#000905] p-3 rounded border border-dashed border-[#1A2620]">Type A 분리 제언: -</div>
+                        <div id="exit-b" class="text-[11px] text-gray-500 bg-[#000905] p-3 rounded border border-dashed border-[#1A2620]">Type B 통로 전환: -</div>
+                    </div>
+                    <div class="panel-bg p-4 rounded-lg space-y-2">
+                        <div class="flex justify-between items-center"><span class="text-xs text-gray-400 font-bold">감사 원장 증적</span><span id="hash-badge" class="text-[9px] bg-gray-800 text-gray-500 px-1.5 py-0.5 rounded font-mono">WAITING</span></div>
+                        <div id="res-hash" class="p-2 rounded bg-[#000905] text-[10px] font-mono text-gray-600 border border-[#1A2620] break-all truncate">블록 해시 대기 중</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="page-network" class="w-full h-full hidden relative bg-[#000905]">
+                <div class="absolute top-4 left-4 z-10 bg-[#0C1712]/90 border border-[#1A2620] p-3 rounded text-xs space-y-1">
+                    <div class="font-bold text-[#8BBB94] mb-1">노드 범례</div>
+                    <div class="flex items-center space-x-2"><span class="w-2.5 h-2.5 bg-[#1A4D7A] rounded-sm"></span><span>문서(Doc)</span></div>
+                    <div class="flex items-center space-x-2"><span class="w-2.5 h-2.5 bg-[#5A6B60] rounded-full"></span><span>중립 요소</span></div>
+                    <div class="flex items-center space-x-2"><span class="w-2.5 h-2.5 bg-[#D90024] rounded-full"></span><span>위험 격상 노드</span></div>
+                </div>
+                <div id="network-container" class="w-full h-full"></div>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        let network = null;
+        let nodesDataset = new vis.DataSet([]);
+        let edgesDataset = new vis.DataSet([]);
+
+        const presets = {
+            1: { session_id: "SESSION-2026-A", doc_id: "DOC-001", department: "인사과", title: "신임 장병 부대 배치 계획", content: "제1보병사단 전방 거점에 신임 장병 500명 전입 예정 완료." },
+            2: { session_id: "SESSION-2026-B", doc_id: "DOC-002", department: "군수과", title: "정기 부대 물품 신청", content: "행정 소요 처리를 위해 대전 전산실에 소요 물품 즉시 보급 청구." },
+            3: { session_id: "SESSION-2026-A", doc_id: "DOC-003", department: "작전군수과", title: "전방 지원 장비 보급 수송 계획", content: "7월 1일 작전지역으로 험비 20대 분량 탄약 수송 요망." }
+        };
+
+        // ★ 독립 탭 전환 기능 구현
+        function switchTab(tab) {
+            const btnStatus = document.getElementById('tab-btn-status');
+            const btnNetwork = document.getElementById('tab-btn-network');
+            const pageStatus = document.getElementById('page-status');
+            const pageNetwork = document.getElementById('page-network');
+
+            if (tab === 'status') {
+                btnStatus.className = "px-4 py-1.5 text-xs font-bold rounded transition bg-[#004225] text-white border border-[#8BBB94]/30";
+                btnNetwork.className = "px-4 py-1.5 text-xs font-bold rounded transition text-[#8BBB94] hover:bg-[#13201A]";
+                pageStatus.classList.remove('hidden');
+                pageNetwork.classList.add('hidden');
+            } else {
+                btnNetwork.className = "px-4 py-1.5 text-xs font-bold rounded transition bg-[#004225] text-white border border-[#8BBB94]/30";
+                btnStatus.className = "px-4 py-1.5 text-xs font-bold rounded transition text-[#8BBB94] hover:bg-[#13201A]";
+                pageStatus.classList.add('hidden');
+                pageNetwork.classList.remove('hidden');
+                
+                // 네트워크 캔버스 레이아웃 갱신 및 화면 크기 맞춤
+                if (!network) initNetwork();
+                setTimeout(() => { network.fit(); }, 50);
+            }
+        }
+
+        function initNetwork() {
+            const container = document.getElementById('network-container');
+            const data = { nodes: nodesDataset, edges: edgesDataset };
+            const options = {
+                nodes: { font: { face: 'Pretendard', color: '#D8E8DB', size: 12 }, borderWidth: 2, shadow: true },
+                edges: { color: { color: '#1A2620', highlight: '#8BBB94' }, width: 1.5, smooth: { type: 'cubicBezier' } },
+                physics: { enabled: true, solver: 'repulsion', repulsion: { nodeDistance: 130 } }
+            };
+            network = new vis.Network(container, data, options);
+        }
+
+        async function submitPreset(id) {
+            document.getElementById(`badge-${id}`).innerText = "검수 중...";
+            
+            try {
+                const response = await fetch('/api/v2/validate-document', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(presets[id])
+                });
+                const res = await response.json();
+                
+                document.getElementById(`badge-${id}`).innerText = res.is_pushed_to_next_gate ? "✅ 통과" : "⚠️ 격상";
+                document.getElementById(`badge-${id}`).className = res.is_pushed_to_next_gate ? "text-[10px] bg-[#004225] text-[#A9D4B4] px-1.5 py-0.5 rounded" : "text-[10px] bg-[#D90024] text-white px-1.5 py-0.5 rounded";
+                document.getElementById(`btn-preset-${id}`).className = "w-full text-left p-3 rounded panel-bg border border-[#8BBB94]/30";
+
+                if(id < 3) {
+                    const nextId = id + 1;
+                    document.getElementById(`btn-preset-${nextId}`).disabled = false;
+                    document.getElementById(`btn-preset-${nextId}`).classList.remove('opacity-50');
+                }
+
+                // 결과 렌더링 및 그래프 갱신
+                renderRightPanel(res);
+                updateGraphData(res.graph_data);
+
+            } catch (error) {
+                console.error("엔진 연동 오류:", error);
+                document.getElementById(`badge-${id}`).innerText = "❌ 에러";
+            }
+        }
+
+        function renderRightPanel(res) {
+            const gateBadge = document.getElementById('status-gate-badge');
+            if (res.is_pushed_to_next_gate) {
+                gateBadge.innerText = "일반 행정 검수 통과 (안전)";
+                gateBadge.className = "py-6 text-center rounded-lg text-lg font-bold bg-[#004225] text-[#A9D4B4] border border-[#8BBB94]/30";
+            } else {
+                gateBadge.innerText = "보안 검수 격상 (모자이크 위협 차단됨)";
+                gateBadge.className = "py-6 text-center rounded-lg text-lg font-bold bg-[#D90024] text-white danger-glow";
+            }
+
+            document.getElementById('res-rule-id').innerText = res.triggered_rule_id;
+            document.getElementById('res-rule-id').className = res.triggered_rule_id !== "NONE" ? "p-3 rounded bg-[#000905] font-mono border border-[#D90024] text-[#D90024] font-bold" : "p-3 rounded bg-[#000905] font-mono border border-[#1A2620] text-gray-500";
+            document.getElementById('res-basis').innerText = res.message;
+
+            if (res.triggered_rule_id !== "NONE") {
+                document.getElementById('exit-a').className = "text-[11px] text-white bg-[#0C1712] p-3 rounded border border-dashed border-[#8BBB94]/40";
+                document.getElementById('exit-b').className = "text-[11px] text-white bg-[#0C1712] p-3 rounded border border-dashed border-[#8BBB94]/40";
+                document.getElementById('exit-a').innerHTML = `<span class="text-[#8BBB94] font-bold block mb-0.5">Type A (부수적 요소 격리)</span>${res.exit_guidance.type_a_부수적_분리}`;
+                document.getElementById('exit-b').innerHTML = `<span class="text-[#8BBB94] font-bold block mb-0.5">Type B (보안 결재 전환)</span>${res.exit_guidance.type_b_본질적_전환}`;
+            }
+
+            document.getElementById('res-hash').innerText = res.audit_proof.current_block_hash;
+            document.getElementById('hash-badge').innerText = res.audit_proof.verification_status;
+            document.getElementById('hash-badge').className = "text-[9px] bg-[#004225] text-[#A9D4B4] px-1.5 py-0.5 rounded font-mono";
+        }
+
+        function updateGraphData(graphData) {
+            const updatedNodes = graphData.nodes.map(node => {
+                let s = { id: node.id, label: node.label };
+                if (node.type === "document") {
+                    s.shape = "box";
+                    s.color = node.status === "danger" ? { background: '#000905', border: '#D90024' } : { background: '#0C1712', border: '#1A4D7A' };
+                } else if (node.type === "category") {
+                    s.shape = "box";
+                    s.color = node.status === "danger" ? { background: '#D90024', border: '#D90024' } : (node.status === "neutral" ? { background: '#5A6B60', border: '#5A6B60' } : { background: '#1A4D7A', border: '#1A4D7A' });
+                } else if (node.type === "escalation") {
+                    s.shape = "diamond"; s.color = { background: '#D90024', border: '#D90024' }; s.size = 25;
+                }
+                return s;
+            });
+
+            const updatedEdges = graphData.edges.map(edge => ({
+                from: edge.from, to: edge.to,
+                color: edge.rule ? { color: '#D90024' } : { color: '#8BBB94' },
+                arrows: edge.rule ? 'to' : ''
+            }));
+
+            nodesDataset.clear(); edgesDataset.clear();
+            nodesDataset.add(updatedNodes); edgesDataset.add(updatedEdges);
+        }
+
+        window.onload = () => { initNetwork(); };
+    </script>
+</body>
+</html>
